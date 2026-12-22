@@ -69,7 +69,7 @@ const ROSTER = [
     } },
 
   { name: 'Birch', kind: 'Moose', bg: '#b9d08b', fur: '#8c6247', dark: '#62412f', belly: '#b98c69', blurb: 'Long reach and a charge nobody wants to meet.',
-    run: 5.6, air: 4.3, jump: 12.8, jumps: 2, weight: 1.2, grav: .64, size: 1.16, pow: 1.07, lag: 1.01, torso: [22, 22], limb: 9, quad: 1,
+    run: 5.6, air: 4.3, jump: 12.8, jumps: 2, weight: 1.2, grav: .64, size: 1.16, pow: 1, lag: 1.05, torso: [22, 22], limb: 9, quad: 1,
     mv: kit(
       mv(5, 8, 20, 48, -20, 25, 5, 40, 4, 4, { part: 'legs' }),
       mv(14, 19, 41, 60, -58, 39, 15, 42, 6, 17, { part: 'head' }),
@@ -115,7 +115,7 @@ const ROSTER = [
     } },
 
   { name: 'Hush', kind: 'Owl', bg: '#b7a6df', fur: '#9a7452', dark: '#6a4c37', belly: '#f0ddba', blurb: 'Rules the air with five jumps and sharp talons.',
-    run: 4.9, air: 5.5, jump: 11.4, jumps: 5, weight: .86, grav: .42, size: .98, pow: 1.07, lag: .9, torso: [22, 25], limb: 7,
+    run: 4.9, air: 5.5, jump: 11.4, jumps: 5, weight: .86, grav: .42, size: .98, pow: 1.14, lag: .87, torso: [22, 25], limb: 7,
     mv: kit(
       mv(4, 7, 17, 42, -40, 24, 4, 40, 3.5, 3, { part: 'head' }),
       mv(12, 17, 36, 54, -38, 36, 12, 38, 6, 16, { part: 'two' }),
@@ -193,7 +193,7 @@ const curMove = f => f.st === 'attack' ? f.mv : null;
 
 // Joint positions for the current state.
 function pose(f) {
-  const T = f.anim, d = ROSTER[f.ci], p = { rot: 0, sy: 1, by: 0, flip: 1, head: [0, 0], tail: 0, hf: [28, -20], hb: [-24, -20], ff: [11, 0], fb: [-11, 0] }, m = curMove(f);
+  const T = f.anim, d = ROSTER[f.ci], p = { rot: 0, sy: 1, by: 0, flip: 1, head: [0, 0], tail: 0, item: -.95, hf: [28, -20], hb: [-24, -20], ff: [11, 0], fb: [-11, 0] }, m = curMove(f);
   if (['hurt', 'stun', 'held'].includes(f.st)) {
     p.rot = f.st === 'hurt' ? -T * .22 : Math.sin(T * .15) * .18; p.hf = [30, -52]; p.hb = [-30, -48]; p.ff = [18, -6]; p.fb = [-18, -3];
   } else if (m) {
@@ -201,6 +201,9 @@ function pose(f) {
     const L = tx > 20 ? 1 : 0; p.rot = k * .2 * L;
     switch (m.part) {
       case 'paw': p.hf = go(p.hf); break;
+      case 'swing': p.hf = [26 + 16 * hit - 10 * wind, -34 - 16 * wind]; p.rot = k * .22; p.item = f.t < a ? -.95 - 1.2 * wind : f.t <= b + 3 ? -2.1 + 2.8 * Math.min(1, (f.t - a) / Math.max(1, b - a)) : -.95 + 1.6 * hit; break;
+      case 'thrust': p.hf = [22 + 26 * hit - 18 * wind, -34]; p.rot = k * .2; p.item = 0; break;
+      case 'aim': p.hf = [34 - f.t * .3, -38]; p.item = -Math.max(0, 6 - f.t) * .05; break;
       case 'two': p.hf = go(p.hf); p.hb = m.both ? [-tx * .8 * Math.max(.5, hit), ty] : [p.hf[0] - (Math.abs(tx) < 20 ? 34 : 10), p.hf[1] + 7]; if (m.r > 45) { p.hf = [44, -40]; p.hb = [-44, -40]; } break;
       case 'head': p.head = ty < -70 ? [4 * k, -16 * hit + 8 * wind] : ty > -5 ? [8 * hit, 26 * hit] : [17 * k, 5 * hit]; p.rot = ty < -70 ? -.2 * hit : k * .32; break;
       case 'legs': p.ff = [11 + (tx - 11) * hit, Math.min(ty * .9, 14) * hit - wind * 12]; p.rot = ty > 0 ? 0 : -k * .22; if (ty < -60) { p.rot = -hit * .9; p.ff = [44 * hit, -40 * hit]; } if (m.both) p.fb = [-tx * hit, ty * hit]; p.hf = [22, -40]; break;
@@ -234,7 +237,7 @@ function pose(f) {
 function drawFighter(c, f) {
   const d = ROSTER[f.ci], K = d.kind, p = pose(f), T = f.anim, band = PCOL[f.slot % 4], ko = f.st === 'hurt' || f.st === 'stun' || f.st === 'held';
   const [bw, bh] = d.torso, by = -10 - bh;
-  c.save(); c.scale(f.dir * d.size * p.flip, d.size); c.lineJoin = c.lineCap = 'round';
+  c.save(); c.scale(f.dir * sizeOf(f) * p.flip, sizeOf(f)); c.lineJoin = c.lineCap = 'round';
   const rot = p.rot * p.flip; c.translate(0, -34); c.rotate(rot); c.translate(0, 34);
   const line = (pts, w, col) => { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); pts.forEach((q, i) => i ? c.lineTo(...q) : c.moveTo(...q)); c.stroke(); };
   const limb = (x0, y0, x1, y1, w, col) => { for (const [lw, s] of [[w + 5, INK], [w, col]]) { c.lineWidth = lw; c.strokeStyle = s; c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo((x0 + x1) / 2 + (y1 - y0) * .18, (y0 + y1) / 2 + 3, x1, y1); c.stroke(); } };
@@ -308,6 +311,7 @@ function drawFighter(c, f) {
     quills(-7, 0, 31, 2.3, 5.5, 11); blob(0, 1, 18, 16, d.fur); blob(11, 6, 12, 9, d.belly); blob(21, 3, 4.4, 3.6, INK, 0, 0); eye(3, -3); eye(14, -4); line([[-2, -11], [6, -8]], 3, INK); line([[19, -11], [13, -8]], 3, INK);
   }
   c.restore();
+  if (f.item) { c.save(); c.translate(...p.hf); if (ITEMS[f.item.kind].len) c.rotate(p.item); else c.translate(6, -14); drawItem(c, f.item.kind); c.restore(); }
   arm(bw * .68, by - 3, p.hf, d.fur);
   c.restore();
 }
@@ -322,6 +326,12 @@ function drawShot(c, s) {
   else if (s.kind === 'antler') { c.rotate(s.t * .42 * s.dir); c.translate(-18, 12); antler(c); }
   else if (s.kind === 'log') { c.rotate(s.t * .16 * s.dir); for (const [r, col] of [[19, '#8a5a3c'], [13, '#efc58e']]) { c.fillStyle = col; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill(); if (r > 15) c.stroke(); } c.strokeStyle = '#b98250'; c.beginPath(); c.arc(1, 0, 7, 0, 7); c.stroke(); }
   else if (s.kind === 'dam') { for (let r = 0; r < 4; r++) for (const x of [-17, 0, 17]) { const X = x + (r % 2 ? 6 : -3); c.fillStyle = (r + x) % 2 ? '#a06a42' : '#8a5a3c'; c.beginPath(); c.roundRect(X - 15, 15 - r * 15, 32, 14, 6); c.fill(); c.stroke(); } if (s.hp < 3) { c.beginPath(); c.moveTo(-8, -28); c.lineTo(2, -8); c.lineTo(-6, 6); if (s.hp < 2) c.lineTo(8, 26); c.stroke(); } }
+  else if (s.kind === 'sap' || s.kind === 'nest') { c.rotate(s.t * .2 * s.dir); drawItem(c, s.kind); }
+  else if (s.kind === 'snare') drawItem(c, 'snare');
+  else if (s.kind === 'thrown') { c.rotate(s.t * .4 * s.dir); c.translate(-ITEMS[s.what].len / 2, 0); drawItem(c, s.what); }
+  else if (s.kind === 'blast') { c.globalAlpha = s.life / 7; for (const [r, col] of [[1, '#ff8a3c'], [.68, '#ffd05a'], [.36, '#fff']]) { c.fillStyle = col; c.beginPath(); c.arc(0, 0, s.r * r, 0, 7); c.fill(); } }
+  else if (s.kind === 'swarm') { c.globalAlpha = Math.min(1, s.life / 30); for (let i = 0; i < 9; i++) { const a = s.t * .13 * (i % 2 ? 1 : -1) + i * 2.4, R = 12 + i * 4, x = Math.cos(a) * R, y = Math.sin(a * 1.3) * R * .8; c.lineWidth = 1.5; c.fillStyle = '#ffffffcc'; c.beginPath(); c.ellipse(x, y - 5, 3, 5, 0, 0, 7); c.fill(); c.fillStyle = i % 2 ? '#ffc42e' : '#f0a020'; c.beginPath(); c.ellipse(x, y, 6, 4.4, 0, 0, 7); c.fill(); c.stroke(); c.beginPath(); c.moveTo(x, y - 4); c.lineTo(x, y + 4); c.stroke(); } }
+  else if (s.kind === 'cone') { c.rotate(s.t * .3); c.fillStyle = '#8a5a3c'; c.beginPath(); c.ellipse(0, 0, 13, 9, 0, 0, 7); c.fill(); c.stroke(); c.lineWidth = 2; for (const x of [-6, 0, 6]) { c.beginPath(); c.moveTo(x - 2, -7); c.lineTo(x + 3, 0); c.lineTo(x - 2, 7); c.stroke(); } }
   else if (s.kind === 'cloud' || s.kind === 'spray') { c.globalAlpha = Math.min(.72, s.life / 30, s.t / 6); for (const [x, y, r, col] of [[-20, 8, 22, '#9cba35'], [16, 12, 24, '#9cba35'], [0, -8, 28, '#b9d84a'], [22, -10, 17, '#d2ea72'], [-20, -12, 15, '#d2ea72']]) { c.fillStyle = col; c.beginPath(); c.arc(x + Math.sin(s.t * .06 + r) * 4, y, r * s.r / 40, 0, 7); c.fill(); } }
   else if (s.kind === 'roar') { c.globalAlpha = Math.min(1, s.life / 10); c.scale(s.dir, 1); for (const [k, col] of [[0, '#fff'], [14, '#ffe0a8'], [28, '#ffc65c']]) { c.strokeStyle = col; c.lineWidth = 7; c.beginPath(); c.arc(-26 - k * .4, 0, 38 + s.t * .8 - k * .6, -.8, .8); c.stroke(); } }
   else if (s.kind === 'quake') { c.fillStyle = '#d9c7a5'; c.beginPath(); c.moveTo(-26, 16); c.lineTo(-12, -6); c.lineTo(-4, 6); c.lineTo(6, -20); c.lineTo(14, 4); c.lineTo(24, 16); c.closePath(); c.fill(); c.stroke(); }
