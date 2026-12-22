@@ -1,6 +1,6 @@
 # Ridgeline Rumble
 
-An original browser platform fighter: four fighters, three mountain stages, one to four players or CPUs.
+An original browser platform fighter: eight forest animals, three mountain stages, one to four players or CPUs.
 
 ## Run it
 
