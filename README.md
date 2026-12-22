@@ -1,2 +1,24 @@
-# ridgelinerumble
-smash bros style game
+# Ridgeline Rumble
+
+An original browser platform fighter: four fighters, three mountain stages, one to four players or CPUs.
+
+## Run it
+
+Open `index.html` in a browser. There is no build step. Fonts load from Google Fonts.
+
+## Files
+
+- `index.html`: page, menus and styles
+- `fighters.js`: fighter stats, moves and drawing
+- `stages.js`: stage layouts and scenery
+- `audio.js`: sound effects and music
+- `game.js`: match simulation, CPU players, input, HUD and opening
+
+## Controls
+
+| | Player 1 | Player 2 |
+|---|---|---|
+| Move and jump | WASD (Space also jumps) | Arrow keys |
+| Attack / Special / Shield | F / G / H | K / L / ; |
+
+Gamepads and touch are also supported. Esc pauses.

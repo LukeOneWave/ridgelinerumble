@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ridgeline Rumble</title>
+<meta name="claude:search" content="Ridgeline Rumble is an original browser platform fighter set on mountain stages at dusk. Pick one of four fighters, build up damage, and knock rivals off the stage. Play solo against CPU opponents or with friends on keyboard, gamepad or touch. Also described as a brawler, party fighting game or ring-out game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700;800&family=Titan+One&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#1c1533;--paper:#fff3dc;--hot:#ff5a4f;--sun:#ffc65c;--dusk:#43306b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:var(--ink);color:var(--paper);font:500 16px/1.45 Figtree,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+h1,h2{font-family:"Titan One",Figtree,sans-serif;font-weight:400;line-height:1;margin:0}
+button{font:700 16px/1.1 Figtree,system-ui,sans-serif;color:var(--ink);background:var(--paper);border:0;border-radius:10px;min-height:44px;padding:10px 16px;cursor:pointer;box-shadow:0 4px 0 #0005}
+button:hover{background:#fff}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #0005}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+button.go{background:var(--hot);color:#26070a;font-size:20px;padding:14px 28px}
+button.go:hover{background:#ff766c}
+button[aria-pressed=true]{background:var(--sun)}
+.screen{position:fixed;inset:0;display:none;overflow:auto;touch-action:pan-y}
+.on{display:flex}
+#title{flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:clamp(20px,5vw,64px);gap:16px;background:linear-gradient(0deg,#1c1533e6,#1c153300 65%)}
+#title h1{font-size:clamp(46px,10vw,116px);color:var(--sun);text-shadow:0 5px 0 #a42f46,0 10px 0 #0006}
+#title p{margin:0;max-width:52ch;font-size:18px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#select{background:#2b1f4cee;padding:20px clamp(16px,4vw,48px)}
+#select>div{width:100%;max-width:1100px;margin:auto;display:grid;gap:16px}
+h2{font-size:34px}
+#slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.slot{border-radius:14px;padding:12px;display:grid;gap:8px;color:var(--ink);text-align:center}
+.slot canvas{width:100%;height:130px;display:block}
+.slot b{font:400 22px/1 "Titan One",Figtree,sans-serif}
+.slot small{font-size:14px;min-height:2.8em;line-height:1.35}
+.slot.off canvas,.slot.off b,.slot.off small{opacity:.3}
+.pick{display:grid;grid-template-columns:44px 1fr 44px;align-items:center}
+.pick button{padding:0}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.opts span{display:block;font-weight:700;margin-bottom:6px}
+.opts button{padding:10px 13px}
+.box{margin:auto;background:var(--paper);color:var(--ink);border-radius:18px;padding:28px;width:min(94%,620px);display:grid;gap:16px}
+.box button{background:var(--dusk);color:#fff}.box button.go{background:var(--hot);color:#26070a}
+#pause,#results,#help{background:#1c1533aa;padding:16px}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px 6px 0;border-bottom:1px solid #1c153330;vertical-align:top}
+#touch{position:fixed;inset:0;display:none;pointer-events:none}
+#touch.on{display:block}
+#stick,.tb{position:absolute;pointer-events:auto;touch-action:none;border-radius:50%;background:#1c153377;border:3px solid #fff3dcaa;color:var(--paper);display:grid;place-items:center;font-weight:800}
+#stick{left:18px;bottom:84px;width:132px;height:132px}
+#nub{width:54px;height:54px;border-radius:50%;background:var(--paper)}
+.tb{width:70px;height:70px;font-size:14px}
+#pbtn{position:fixed;right:12px;top:12px;display:none;background:#1c1533aa;color:var(--paper)}
+#pbtn.on{display:block}
+@media(max-width:720px){.slot b{font-size:17px}.slot{padding:8px}#slots{grid-template-columns:repeat(2,minmax(0,1fr))}.slot canvas{height:96px}.slot small{display:none}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Ridgeline Rumble game view"></canvas>
+
+<section class="screen" id="title">
+  <h1>Ridgeline<br>Rumble</h1>
+  <p>Four oddballs, one summit. Rack up damage, then launch everyone else off the mountain.</p>
+  <div class="row">
+    <button class="go" id="play">Play</button>
+    <button id="how">How to play</button>
+    <button id="replay">Watch intro</button>
+    <button id="snd" aria-pressed="true">Sound on</button>
+  </div>
+</section>
+
+<section class="screen" id="select"><div>
+  <h2>Pick your fighters</h2>
+  <div id="slots"></div>
+  <div class="opts">
+    <div><span>Stage</span><div class="row" id="oStage"></div></div>
+    <div><span>Lives</span><div class="row" id="oLives"></div></div>
+    <div><span>CPU skill</span><div class="row" id="oCpu"></div></div>
+  </div>
+  <div class="row"><button class="go" id="start">Start match</button><button id="back">Back</button><span id="warn" role="status"></span></div>
+</div></section>
+
+<section class="screen" id="help"><div class="box">
+  <h2>How to play</h2>
+  <table>
+    <tr><th></th><th>Player 1</th><th>Player 2</th><th>Gamepad</th></tr>
+    <tr><td>Move</td><td>W A S D</td><td>Arrow keys</td><td>Stick or D-pad</td></tr>
+    <tr><td>Jump</td><td>W or Space</td><td>Up</td><td>X or Y</td></tr>
+    <tr><td>Attack</td><td>F</td><td>K</td><td>A</td></tr>
+    <tr><td>Special</td><td>G</td><td>L</td><td>B</td></tr>
+    <tr><td>Shield</td><td>H</td><td>;</td><td>Shoulder buttons</td></tr>
+  </table>
+  <div>Hold a direction with attack or special for a different move. Hold a directional attack on the ground to charge it. Up + special gets you back to the stage. Shield + left or right rolls, and shield in the air dodges. The higher your damage, the farther you fly.</div>
+  <div>Playing alone, you can use either set of keys. Esc pauses.</div>
+  <div class="row"><button class="go" id="helpx">Got it</button></div>
+</div></section>
+
+<section class="screen" id="pause"><div class="box">
+  <h2>Paused</h2>
+  <div class="row"><button class="go" id="resume">Resume</button><button id="restart">Restart</button><button id="quit">Change fighters</button><button id="snd2">Sound on</button></div>
+</div></section>
+
+<section class="screen" id="results"><div class="box">
+  <h2 id="rname"></h2>
+  <table><thead><tr><th>Fighter</th><th>KOs</th><th>Falls</th><th>Damage dealt</th></tr></thead><tbody id="rbody"></tbody></table>
+  <div class="row"><button class="go" id="again">Rematch</button><button id="change">Change fighters</button></div>
+</div></section>
+
+<div id="touch">
+  <div id="stick"><div id="nub"></div></div>
+  <div class="tb" data-b="atk" style="right:92px;bottom:78px">Attack</div>
+  <div class="tb" data-b="spc" style="right:14px;bottom:122px">Special</div>
+  <div class="tb" data-b="jump" style="right:92px;bottom:158px">Jump</div>
+  <div class="tb" data-b="shd" style="right:14px;bottom:202px">Shield</div>
+</div>
+<button id="pbtn">Pause</button>
+
+<script src="fighters.js"></script>
+<script src="stages.js"></script>
+<script src="audio.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
