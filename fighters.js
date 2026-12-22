@@ -2,6 +2,10 @@
 // fighter's feet, facing right, y pointing down.
 const INK = '#1c1533';
 const PCOL = ['#ff5a4f', '#38b6ff', '#ffc42e', '#5fd38a'];
+const TEAMS = [{ name: 'Red', col: '#ff5a4f' }, { name: 'Blue', col: '#38b6ff' }];
+const colOf = f => f.team != null ? TEAMS[f.team].col : PCOL[f.slot % 4];
+const ally = (a, b) => a !== b && a.team != null && a.team === b.team;
+const spared = (a, b) => ally(a, b) && !G.ff; // teammates cannot hurt each other unless friendly fire is on
 
 // Move: active from frame a to b, over dur frames. Hit circle at ox,oy radius r.
 // Extras: part (which body part strikes), charge, both (hits both sides), multi
@@ -105,7 +109,7 @@ const ROSTER = [
       mv(10, 16, 32, 6, 6, 27, 10, -78, 4, 11, { part: 'head' })),
     sp: {
       n: cast(26, { name: 'Decoy', say: 'Leave a fake fox behind. It bursts when touched.', part: 'paw', cd: 150, use: [80, 400], tick(f, t) { if (t === 10) { owned(f, 'decoy').forEach(s => s.life = 0); FX.puff(f.x, f.y - 30, '#ffc39b', 10); shot(f, { kind: 'decoy', x: f.x, y: f.y - 26, vx: 0, g: .6, r: 26, life: 420, dmg: 10, ang: 65, base: 6, grow: 8, roll: 1, hp: 1 }); f.vx = -f.dir * 9; f.inv = Math.max(f.inv, 8); } } }),
-      s: mv(22, 27, 42, 40, -34, 36, 11, 42, 6, 12, { name: 'Slip behind', say: 'Dash straight through a rival and strike their back.', part: 'legs', use: [60, 190], tick(f, t) { if (t === 7) { f.inv = Math.max(f.inv, 14); FX.puff(f.x, f.y - 30, '#ffc39b', 6); } if (t > 7 && t < 19) { f.vx = f.dir * 15; f.vy = 0; } if (t === 19) { f.vx = 0; if (G.f.some(e => e !== f && !e.out && !e.dead && (f.x - e.x) * f.dir > 0 && Math.abs(f.x - e.x) < 180)) f.dir *= -1; } } }),
+      s: mv(22, 27, 42, 40, -34, 36, 11, 42, 6, 12, { name: 'Slip behind', say: 'Dash straight through a rival and strike their back.', part: 'legs', use: [60, 190], tick(f, t) { if (t === 7) { f.inv = Math.max(f.inv, 14); FX.puff(f.x, f.y - 30, '#ffc39b', 6); } if (t > 7 && t < 19) { f.vx = f.dir * 15; f.vy = 0; } if (t === 19) { f.vx = 0; if (G.f.some(e => e !== f && !ally(e, f) && !e.out && !e.dead && (f.x - e.x) * f.dir > 0 && Math.abs(f.x - e.x) < 180)) f.dir *= -1; } } }),
       u: mv(28, 62, 78, 14, 0, 32, 12, 55, 6, 10, { name: 'Snow dive', say: 'Leap high, then plunge nose first like a fox hunting in snow.', rise: 1, part: 'dive', tick(f, t) {
         if (t === 6) { f.vy = -19.5; f.vx = f.in.x * 5; }
         if (t > 30 && t < 62 && !f.ground && overStage(f.x) && f.y < 20) { f.vy = 14; f.vx = f.dir * 5; }
@@ -235,7 +239,7 @@ function pose(f) {
 }
 
 function drawFighter(c, f) {
-  const d = ROSTER[f.ci], K = d.kind, p = pose(f), T = f.anim, band = PCOL[f.slot % 4], ko = f.st === 'hurt' || f.st === 'stun' || f.st === 'held';
+  const d = ROSTER[f.ci], K = d.kind, p = pose(f), T = f.anim, band = colOf(f), ko = f.st === 'hurt' || f.st === 'stun' || f.st === 'held';
   const [bw, bh] = d.torso, by = -10 - bh;
   c.save(); c.scale(f.dir * sizeOf(f) * p.flip, sizeOf(f)); c.lineJoin = c.lineCap = 'round';
   const rot = p.rot * p.flip; c.translate(0, -34); c.rotate(rot); c.translate(0, 34);
@@ -320,7 +324,7 @@ function antler(c) { c.fillStyle = '#e8cf9f'; c.strokeStyle = INK; c.lineWidth =
 function drawShot(c, s) {
   if (s.delay > 0) return;
   c.save(); c.translate(s.x, s.y); c.strokeStyle = INK; c.lineWidth = 3; c.lineJoin = 'round';
-  const fake = (ci, vx) => ({ ci, slot: s.o.slot, st: 'free', vx, vy: 0, ground: {}, dir: s.dir, anim: s.t + 20 });
+  const fake = (ci, vx) => ({ ci, slot: s.o.slot, team: s.o.team, st: 'free', vx, vy: 0, ground: {}, dir: s.dir, anim: s.t + 20 });
   if (s.kind === 'wolf') { c.globalAlpha = Math.min(1, s.life / 12, s.t / 6); c.translate(0, s.r); c.scale(.78, .78); drawFighter(c, fake(1, 9)); }
   else if (s.kind === 'decoy') { c.globalAlpha = s.life < 60 && s.life % 10 < 5 ? .4 : .88; c.translate(0, s.r); drawFighter(c, fake(3, 0)); }
   else if (s.kind === 'antler') { c.rotate(s.t * .42 * s.dir); c.translate(-18, 12); antler(c); }

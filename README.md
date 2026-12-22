@@ -1,6 +1,6 @@
 # Ridgeline Rumble
 
-An original browser platform fighter: eight forest animals, four large stages, weapons and items, one to four players or CPUs.
+An original browser platform fighter: eight forest animals, four large stages, weapons and items, one to four players or CPUs. Lives or timed matches, free-for-all or teams.
 
 ## Run it
 
