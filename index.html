@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ridgeline Rumble</title>
-<meta name="claude:search" content="Ridgeline Rumble is an original browser platform fighter set on mountain stages at dusk. Pick one of four fighters, build up damage, and knock rivals off the stage. Play solo against CPU opponents or with friends on keyboard, gamepad or touch. Also described as a brawler, party fighting game or ring-out game.">
+<meta name="claude:search" content="Ridgeline Rumble is an original browser platform fighter set on mountain stages at dusk. Pick one of eight forest animals, including a bear, wolf, moose and fox, build up damage, and knock rivals off the stage. Play solo against CPU opponents or with friends on keyboard, gamepad or touch. Also described as a brawler, party fighting game or ring-out game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700;800&family=Titan+One&display=swap" rel="stylesheet">
 <style>
@@ -31,13 +31,17 @@ button[aria-pressed=true]{background:var(--sun)}
 h2{font-size:34px}
 #slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .slot{border-radius:14px;padding:12px;display:grid;gap:8px;color:var(--ink);text-align:center}
-.slot canvas{width:100%;height:130px;display:block}
+  .slot canvas{width:100%;height:120px;object-fit:contain;display:block}
 .slot b{font:400 22px/1 "Titan One",Figtree,sans-serif}
-.slot small{font-size:14px;min-height:2.8em;line-height:1.35}
-.slot.off canvas,.slot.off b,.slot.off small{opacity:.3}
+.slot i{display:block;font:700 14px/1.3 Figtree,sans-serif}.slot canvas{cursor:pointer}.act{outline:4px solid var(--paper);outline-offset:3px}
+#roster{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
+#roster button{padding:4px 2px 8px;font-size:14px}#roster canvas{width:100%;display:block}#roster [aria-pressed=true]{outline:4px solid var(--sun)}
+.bar{position:sticky;bottom:-20px;background:#2b1f4c;padding:12px 0;z-index:1}
+#info h3{font:400 22px/1 "Titan One",sans-serif;margin:0;color:var(--sun)}#info p{margin:4px 0 10px}#info dl{margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}#info dt{font-weight:800}#info dd{margin:0;font-size:14px}#info em{display:block;font-style:normal;color:var(--sun)}
+.slot.off canvas,.slot.off b{opacity:.3}
 .pick{display:grid;grid-template-columns:44px 1fr 44px;align-items:center}
 .pick button{padding:0}
-.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
 .opts span{display:block;font-weight:700;margin-bottom:6px}
 .opts button{padding:10px 13px}
 .box{margin:auto;background:var(--paper);color:var(--ink);border-radius:18px;padding:28px;width:min(94%,620px);display:grid;gap:16px}
@@ -52,7 +56,8 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px 
 .tb{width:70px;height:70px;font-size:14px}
 #pbtn{position:fixed;right:12px;top:12px;display:none;background:#1c1533aa;color:var(--paper)}
 #pbtn.on{display:block}
-@media(max-width:720px){.slot b{font-size:17px}.slot{padding:8px}#slots{grid-template-columns:repeat(2,minmax(0,1fr))}.slot canvas{height:96px}.slot small{display:none}}
+@media(min-width:1000px){.opts{grid-template-columns:2fr 1fr 1.4fr}}
+@media(max-width:720px){.slot b{font-size:17px}.slot{padding:8px}#slots{grid-template-columns:repeat(2,minmax(0,1fr))}.slot canvas{height:96px}#roster{grid-template-columns:repeat(4,minmax(0,1fr))}#info dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -60,7 +65,7 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px 
 
 <section class="screen" id="title">
   <h1>Ridgeline<br>Rumble</h1>
-  <p>Four oddballs, one summit. Rack up damage, then launch everyone else off the mountain.</p>
+  <p>Eight forest animals, one summit. Rack up damage, then launch everyone else off the mountain.</p>
   <div class="row">
     <button class="go" id="play">Play</button>
     <button id="how">How to play</button>
@@ -72,12 +77,14 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px 
 <section class="screen" id="select"><div>
   <h2>Pick your fighters</h2>
   <div id="slots"></div>
+  <div id="roster"></div>
+  <div id="info" aria-live="polite"></div>
   <div class="opts">
-    <div><span>Stage</span><div class="row" id="oStage"></div></div>
+    <div class="wide"><span>Stage</span><div class="row" id="oStage"></div></div>
     <div><span>Lives</span><div class="row" id="oLives"></div></div>
     <div><span>CPU skill</span><div class="row" id="oCpu"></div></div>
   </div>
-  <div class="row"><button class="go" id="start">Start match</button><button id="back">Back</button><span id="warn" role="status"></span></div>
+  <div class="row bar"><button class="go" id="start">Start match</button><button id="back">Back</button><span id="warn" role="status"></span></div>
 </div></section>
 
 <section class="screen" id="help"><div class="box">
@@ -91,6 +98,7 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px 
     <tr><td>Shield</td><td>H</td><td>;</td><td>Shoulder buttons</td></tr>
   </table>
   <div>Hold a direction with attack or special for a different move. Hold a directional attack on the ground to charge it. Up + special gets you back to the stage. Shield + left or right rolls, and shield in the air dodges. The higher your damage, the farther you fly.</div>
+  <div>Every animal has its own attacks and four specials, listed on the fighter screen. The thin bar under your damage shows when your strongest special is ready again.</div>
   <div>Playing alone, you can use either set of keys. Esc pauses.</div>
   <div class="row"><button class="go" id="helpx">Got it</button></div>
 </div></section>
