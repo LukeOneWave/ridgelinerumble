@@ -69,7 +69,7 @@ const ROSTER = [
     } },
 
   { name: 'Birch', kind: 'Moose', bg: '#b9d08b', fur: '#8c6247', dark: '#62412f', belly: '#b98c69', blurb: 'Long reach and a charge nobody wants to meet.',
-    run: 5.6, air: 3.9, jump: 12.8, jumps: 2, weight: 1.2, grav: .64, size: 1.16, pow: 1.1, lag: 1, torso: [22, 22], limb: 9, quad: 1,
+    run: 5.6, air: 4.3, jump: 12.8, jumps: 2, weight: 1.2, grav: .64, size: 1.16, pow: 1.07, lag: 1.01, torso: [22, 22], limb: 9, quad: 1,
     mv: kit(
       mv(5, 8, 20, 48, -20, 25, 5, 40, 4, 4, { part: 'legs' }),
       mv(14, 19, 41, 60, -58, 39, 15, 42, 6, 17, { part: 'head' }),
@@ -84,9 +84,9 @@ const ROSTER = [
       s: mv(15, 80, 104, 40, -44, 40, 11, 40, 7, 11, { name: 'Stampede', say: 'Hold special to keep charging. The longer the run, the harder the hit.', part: 'charge', armor: 1, use: [140, 420], hold: 0, tick(f, t) {
         if (t === 12) f.gone = f.ground;
         if (t < 13) { f.vx *= .7; if (t % 4 === 0) FX.puff(f.x - f.dir * 20, f.y, '#d9c7a5', 2); return; }
-        if (t < 80) { f.boost = Math.min(.75, (t - 13) / 65); f.vx = f.dir * (7 + f.boost * 7); if (t % 5 === 0) FX.puff(f.x - f.dir * 24, f.y, '#d9c7a5', 2); if ((!f.in.spc && t > 26) || (f.gone && !f.ground)) f.t = 80; }
+        if (t < 80) { f.boost = Math.min(.75, (t - 13) / 65); f.vx = f.dir * (7 + f.boost * 7); if (t % 5 === 0) FX.puff(f.x - f.dir * 24, f.y, '#d9c7a5', 2); if (f.gone && !f.ground) { f.t = 88; f.vx *= .3; } else if (!f.in.spc && t > 26) f.t = 80; } // brakes at a ledge
         else f.vx *= .86; } }),
-      u: mv(7, 24, 44, 10, -84, 44, 11, 84, 7, 9, { name: 'Antler buck', say: 'Rear up and launch anyone overhead.', rise: 1, part: 'head', tick(f, t) { if (t === 7) { f.vy = -18; f.vx = f.dir * 3; } } }),
+      u: mv(7, 24, 44, 10, -84, 44, 11, 84, 7, 9, { name: 'Antler buck', say: 'Rear up and launch anyone overhead.', rise: 1, part: 'head', tick(f, t) { if (t === 7) { f.vy = -18.5; f.vx = f.in.x * 7; } } }),
       d: mv(15, 21, 48, 0, -8, 62, 12, 70, 6, 11, { name: 'Quake stomp', say: 'Shockwaves roll along the ground both ways.', part: 'stomp', use: [0, 200], tick(f, t) {
         if (t < 15) { f.vx *= .8; if (!f.ground && overStage(f.x) && f.y < 20) { f.vy = 15; if (t === 14) f.t = 13; } }
         if (t === 15 && f.ground) { G.shake = 11; FX.ring(f.x, f.y, 80, '#d9c7a5'); for (const d of [1, -1]) shot(f, { kind: 'quake', x: f.x + d * 50, y: f.y - 14, vx: d * 7.5, dir: d, r: 16, life: 34, dmg: 6, ang: 75, base: 6, grow: 5, crawl: 1, pierce: 1 }); } } })
@@ -135,7 +135,7 @@ const ROSTER = [
     } },
 
   { name: 'Chisel', kind: 'Beaver', bg: '#9fd6d2', fur: '#8a5230', dark: '#4d3227', belly: '#cf9763', blurb: 'Builds cover, then breaks it over your head.',
-    run: 5.4, air: 4.2, jump: 12.8, jumps: 2, weight: 1.1, grav: .61, size: 1, pow: 1.04, lag: .97, torso: [23, 22], limb: 8,
+    run: 5.4, air: 4.2, jump: 12.8, jumps: 2, weight: 1.1, grav: .61, size: 1, pow: 1.09, lag: .93, torso: [23, 22], limb: 8,
     mv: kit(
       mv(4, 13, 21, 38, -42, 24, 2, 35, 1.8, 1.6, { part: 'head', multi: 5 }),
       mv(13, 18, 38, 60, -24, 35, 15, 38, 6, 17, { part: 'tail' }),

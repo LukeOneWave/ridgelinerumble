@@ -284,7 +284,7 @@ function think(f) {
     const sx = Math.sign(dx) || 1, kill = e.pct > 75, r = Math.random();
     if (e.inv > 0) return I;
     const special = () => { // any special that suits this distance and is ready
-      const ok = ['n', 's', 'd'].filter(k => { const m = d.sp[k]; return m.use && !f.cd[k] && ad >= m.use[0] && ad <= m.use[1] && (k !== 's' || over(f.x + sx * Math.min(260, ad + 60))); });
+      const ok = ['n', 's', 'd'].filter(k => { const m = d.sp[k]; return m.use && !f.cd[k] && ad >= m.use[0] && ad <= m.use[1] && (k !== 's' || [.25, .5, .75, 1].every(q => over(f.x + sx * q * Math.min(260, ad + 60)))); });
       const k = ok[Math.floor(Math.random() * ok.length)]; if (!k) return;
       if (k === 's') act('spc', sx, 0, d.sp.s.hold === 0 ? Math.min(60, Math.round(ad / 9) + 12) : 0); else if (k === 'd') act('spc', 0, 1); else if (f.dir === sx) act('spc', 0, 0); else I.x = sx;
     };
