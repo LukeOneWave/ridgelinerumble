@@ -51,7 +51,7 @@ const ROSTER = [
     } },
 
   { name: 'Sable', kind: 'Wolf', bg: '#a9b7e8', fur: '#6f7a94', dark: '#4a526b', belly: '#dfe5f0', blurb: 'Quick hunter who never fights alone.',
-    run: 7.7, air: 5.3, jump: 13.4, jumps: 2, weight: .88, grav: .66, size: 1, pow: .84, lag: .9, torso: [19, 20], limb: 8, quad: 1,
+    run: 7.7, air: 5.3, jump: 13.4, jumps: 2, weight: .88, grav: .66, size: 1, pow: .9, lag: .88, torso: [19, 20], limb: 8, quad: 1,
     mv: kit(
       mv(3, 14, 21, 38, -46, 24, 2, 30, 1.6, 1.5, { part: 'head', multi: 5 }),
       mv(10, 14, 32, 54, -36, 31, 12, 36, 6, 16, { part: 'head' }),
