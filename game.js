@@ -8,8 +8,9 @@ const NOIN = () => ({ x: 0, y: 0, jump: 0, atk: 0, spc: 0, shd: 0 });
 const G = { f: [], shots: [], items: [], nextItem: 300, parts: [], stage: STAGES[0], shake: 0, T: 0, cam: { x: 0, y: -120, z: .8 }, live: false, count: 0, over: 0, demo: true, flash: 0 };
 let mode = 'intro', introT = 0;
 
-let cfg = { slots: [{ t: 'human', c: 1 }, { t: 'cpu', c: 0 }, { t: 'off', c: 2 }, { t: 'off', c: 3 }], stage: 0, lives: 3, cpu: 2, items: 2, sound: true };
+let cfg = { slots: [{ t: 'human', c: 1 }, { t: 'cpu', c: 0 }, { t: 'off', c: 2 }, { t: 'off', c: 3 }], stage: 0, mode: 'lives', lives: 3, mins: 2, teams: 0, ff: 0, cpu: 2, items: 2, sound: true };
 try { const s = JSON.parse(localStorage.getItem('ridgeline-rumble')); if (s && s.slots?.length === 4 && s.slots.every(q => ROSTER[q.c]) && STAGES[s.stage]) cfg = { ...cfg, ...s }; } catch {}
+cfg.slots.forEach((q, i) => { q.team ??= i % 2; });
 const save = () => { try { localStorage.setItem('ridgeline-rumble', JSON.stringify(cfg)); } catch {} };
 
 /* ---------- effects ---------- */
@@ -32,6 +33,10 @@ function setup(slots, stage, demo) {
   const sl = G.stage.solids; BLAST = { l: Math.min(...sl.map(q => q.x)) - 430, r: Math.max(...sl.map(q => q.x + q.w)) + 430, t: -800, b: 560 }; G.parts = []; G.T = 0; G.demo = demo; G.over = 0; G.shake = 0; G.count = demo ? 0 : 200; G.live = demo;
   G.stage.plats.forEach(p => { p.hx ??= p.x; p.hy ??= p.y; p.x = p.hx; p.y = p.hy; });
   G.f = slots.map((s, i) => ({ s, i })).filter(q => q.s.t !== 'off').map((q, n) => mk(q.s.c, q.i, q.s.t, G.stage.spawn[n]));
+  G.timed = !demo && cfg.mode === 'time'; G.time = cfg.mins * 3600; G.teams = !demo && !!cfg.teams; G.ff = G.teams && !!cfg.ff; G.sudden = false; G.banner = 0; G.word = 'Timber!'; G.win = null;
+  if (G.teams) { // red starts on the left, blue on the right
+    const used = new Set(); for (const t of [0, 1]) for (const f of G.f) if (cfg.slots[f.slot].team === t) { f.team = t; const k = [[0, 2, 3, 1], [1, 3, 2, 0]][t].find(q => !used.has(q)); used.add(k); f.x = G.stage.spawn[k]; f.dir = f.x > 0 ? -1 : 1; }
+  }
   for (const f of G.f) { f.y = Math.min(...G.stage.solids.filter(s => f.x > s.x && f.x < s.x + s.w).map(s => s.y), 0); f.pyy = f.y; }
   G.cam = { x: 0, y: -120, z: .8 };
 }
@@ -57,7 +62,7 @@ function control(f) {
   if (f.st === 'shield') {
     f.vx *= .8; f.sh -= .32;
     if (f.item && press('atk')) { if (Math.abs(I.x) > .4) f.dir = Math.sign(I.x); throwItem(f, I); return; }
-    if (f.sh <= 0) { setSt(f, 'stun'); f.stun = 150; f.vy = -9; f.ground = null; FX.ring(f.x, f.y - 36, 90, PCOL[f.slot]); Snd.ko(); return; }
+    if (f.sh <= 0) { setSt(f, 'stun'); f.stun = 150; f.vy = -9; f.ground = null; FX.ring(f.x, f.y - 36, 90, colOf(f)); Snd.ko(); return; }
     if (Math.abs(I.x) > .6 && Math.abs(P.x) <= .6) { setSt(f, 'roll'); f.rollDir = Math.sign(I.x); f.inv = Math.max(f.inv, 18); return; }
     if (press('jump')) { setSt(f, 'free'); } else { if (!I.shd || !f.ground) setSt(f, 'free'); return; }
   } else f.sh = Math.min(100, f.sh + .16);
@@ -153,7 +158,7 @@ function land(f, s) {
 const THORN = { dmg: 8, ang: 45, base: 6, grow: 9 };
 const during = (f, w) => w && f.t >= w[0] && f.t <= w[1];
 function strike(o, f, h, dir, x, y, isShot) {
-  if (f.inv > 0 || f.out || f.dead) return false;
+  if (f.inv > 0 || f.out || f.dead || spared(o, f)) return false;
   const c = f.st === 'attack' ? f.mv : null, shieldUp = f.st === 'shield';
   if (h.soft) { // clouds: wear down and slow, no flinch
     if (shieldUp) return false;
@@ -184,19 +189,19 @@ function strike(o, f, h, dir, x, y, isShot) {
 // Summons and structures can be hit. A beaver hitting its own dam fires splinters.
 function damageShot(s, by) {
   if (s.kind === 'dam' && by === s.o) { s.life = 0; FX.puff(s.x, s.y, '#cf9763', 14); G.shake = 6; for (const v of [-4, -1.5, 1, 3]) shot(by, { kind: 'quill', x: s.x, y: s.y - 6, vx: by.dir * 13, vy: v - 1, r: 10, life: 34, dmg: 4, ang: 40, base: 4, grow: 5 }); return; }
-  if (by === s.o) return;
+  if (by === s.o || ally(by, s.o)) return;
   s.hp--; FX.hit(s.x, s.y, .2); Snd.block(); if (s.hp <= 0) { s.life = 0; FX.puff(s.x, s.y, '#fff', 8); }
 }
 function hits(f) {
   const m = f.mv; if (f.st !== 'attack' || !m.r || f.t < m.a || f.t > m.b || f.freeze) return;
   const s = sizeOf(f), spots = m.both ? [1, -1] : [1];
-  if (m.reflect) for (const q of G.shots) if (q.o !== f && !q.hp && !q.soft && Math.hypot(q.x - f.x, q.y - f.y + 38) < m.r + 22) { q.o = f; q.vx *= -1.25; q.dir *= -1; q.dmg *= 1.2; q.life = Math.max(q.life, 50); q.boomerang = 0; q.seen = null; Snd.block(); }
+  if (m.reflect) for (const q of G.shots) if (q.o !== f && !spared(q.o, f) && !q.hp && !q.soft && Math.hypot(q.x - f.x, q.y - f.y + 38) < m.r + 22) { q.o = f; q.vx *= -1.25; q.dir *= -1; q.dmg *= 1.2; q.life = Math.max(q.life, 50); q.boomerang = 0; q.seen = null; Snd.block(); }
   for (const k of spots) {
     const x = f.x + m.ox * s * f.dir * k, y = f.y + m.oy * s;
     if (!m.grab) for (const q of [...G.shots]) if (q.hp && !(q.delay > 0) && !f.hit.has(q) && Math.hypot(x - q.x, y - q.y) < m.r * s + q.r) { f.hit.add(q); damageShot(q, f); }
     if (!m.grab) for (const q of [...G.items]) if (q.kind === 'crate' && q.life > 0 && Math.hypot(x - q.x, y - q.y + 23) < m.r * s + 24) breakCrate(q);
     for (const e of G.f) {
-      if (e === f || f.hit.has(e) || e.out || e.dead) continue;
+      if (e === f || f.hit.has(e) || e.out || e.dead || spared(f, e)) continue;
       const es = sizeOf(e), ny = clamp(y, e.y - 62 * es, e.y - 14);
       if (Math.hypot(x - e.x, y - ny) >= m.r * s + 21 * es) continue;
       if (m.grab) {
@@ -211,11 +216,29 @@ function hits(f) {
 }
 function knockedOut(f) {
   const x = clamp(f.x, BLAST.l + 60, BLAST.r - 60), y = clamp(f.y, BLAST.t + 60, BLAST.b - 60);
-  FX.blast(x, y, Math.atan2(-120 - y, -x), PCOL[f.slot]); G.shake = 16; if (!G.demo) Snd.ko();
-  f.falls++; if (f.last && f.lastT > 0) f.last.ko++; if (!G.demo) f.lives--;
+  FX.blast(x, y, Math.atan2(-120 - y, -x), colOf(f)); G.shake = 16; if (!G.demo) Snd.ko();
+  if (!G.over) {
+    f.falls++; if (f.last && f.lastT > 0 && !ally(f.last, f)) f.last.ko++;
+    if (!G.demo && (!G.timed || G.sudden)) f.lives--;
+  }
   letGo(f); f.big = f.swift = f.spirit = f.slow = 0; f.last = null; f.pct = 0; f.vx = f.vy = 0; setSt(f, 'free'); f.ground = null; f.spent = false; f.sh = 100;
   if (f.lives <= 0) { f.out = true; f.place = G.f.filter(q => !q.out).length + 1; } else f.dead = 70;
-  const left = G.f.filter(q => !q.out); if (!G.demo && !G.over && left.length <= 1) { G.over = 1; G.win = left[0] || f; }
+  const left = G.f.filter(q => !q.out); if (!G.demo && !G.over && new Set(left.map(sideOf)).size <= 1) { G.over = 1; G.win = left[0] || f; }
+}
+// A side is a team, or a single fighter when teams are off.
+const sideOf = f => f.team ?? 'solo' + f.slot;
+const score = f => f.ko - f.falls;
+const sideScore = k => G.f.filter(f => sideOf(f) === k).reduce((n, f) => n + score(f), 0);
+function timeUp() {
+  const sides = [...new Set(G.f.map(sideOf))], top = Math.max(...sides.map(sideScore)), tied = sides.filter(k => sideScore(k) === top);
+  if (tied.length === 1) { G.over = 1; G.word = 'Time!'; G.win = G.f.filter(f => sideOf(f) === tied[0]).sort((a, b) => score(b) - score(a))[0]; return; }
+  // Tied: one life each, at high damage, no items lying around.
+  G.sudden = true; G.banner = 130; G.shots = []; G.items = []; Snd.beep(1);
+  for (const f of G.f) {
+    f.item = null; f.holding = null;
+    if (!tied.includes(sideOf(f))) { f.out = true; f.place = tied.length + 1; continue; }
+    setSt(f, 'free'); f.lives = 1; f.dead = 0; f.pct = 150; f.vx = f.vy = 0; f.ground = null; f.last = null; f.freeze = 0; f.big = f.swift = f.spirit = f.slow = 0; f.sh = 100; respawn(f); f.y = -300; f.inv = 80;
+  }
 }
 function respawn(f) { f.x = G.stage.spawn[f.slot]; f.y = -430; f.inv = 130; f.vy = 0; f.jumps = ROSTER[f.ci].jumps; }
 
@@ -226,7 +249,7 @@ function shots() {
     s.t++; s.life--;
     if (s.boomerang) { s.vx -= s.dir * .55; if (s.t > 24) { s.vy += clamp((s.o.y - 62 - s.y) * .02, -.5, .5); if (s.t === 28) s.seen = null; if (Math.hypot(s.x - s.o.x, s.y - s.o.y + 62) < 38 || (s.o.x - s.x) * s.dir > 60) s.life = 0; } }
     if (s.drag) s.vx *= s.drag;
-    if (s.seek) { const e = G.f.filter(q => q !== s.o && !q.out && !q.dead).sort((a, b) => Math.abs(a.x - s.x) - Math.abs(b.x - s.x))[0]; if (e) { s.vx += clamp((e.x - s.x) * .004, -.12, .12); s.vy = clamp((e.y - 40 - s.y) * .02, -1.6, 1.6); } }
+    if (s.seek) { const e = G.f.filter(q => q !== s.o && !ally(q, s.o) && !q.out && !q.dead).sort((a, b) => Math.abs(a.x - s.x) - Math.abs(b.x - s.x))[0]; if (e) { s.vx += clamp((e.x - s.x) * .004, -.12, .12); s.vy = clamp((e.y - 40 - s.y) * .02, -1.6, 1.6); } }
     s.vy += s.g; const oy = s.y; s.x += s.vx; s.y += s.vy;
     if (s.crawl) { if (![...G.stage.solids, ...G.stage.plats].some(q => s.x > q.x && s.x < q.x + q.w && Math.abs(q.y - s.y - 14) < 12)) s.life = 0; }
     else if (!s.soft && !s.boomerang && !s.still) {
@@ -239,10 +262,10 @@ function shots() {
       if (s.kind === 'wolf' && on && !overStage(s.x + s.vx * 4) && G.stage.solids.some(q => (q.x + q.w / 2 - s.x) * s.vx > 0)) s.vy = -10; // leap gaps
     }
     if (s.life <= 0) continue;
-    if (s.clears || s.kind === 'dam') for (const q of G.shots) if (q.o !== s.o && !q.soft && !(q.delay > 0) && q.life > 0 && Math.hypot(q.x - s.x, q.y - s.y) < s.r + q.r) {
+    if (s.clears || s.kind === 'dam') for (const q of G.shots) if (q.o !== s.o && !ally(q.o, s.o) && !q.soft && !(q.delay > 0) && q.life > 0 && Math.hypot(q.x - s.x, q.y - s.y) < s.r + q.r) {
       if (s.clears) { if (q.hp) damageShot(q, s.o); else q.life = 0; } else if (q.kind !== 'dam' && q.kind !== 'decoy') { q.life = 0; damageShot(s, q.o); }
     }
-    if (s.kind === 'dam') { for (const f of G.f) if (f !== s.o && !f.out && !f.dead && f.st !== 'held' && Math.abs(f.x - s.x) < 40 && f.y > s.y - 24 && f.y < s.y + 60) { const k = f.x < s.x ? -1 : 1; f.x = s.x + k * 40; if (f.vx * k < 0) f.vx = 0; } continue; }
+    if (s.kind === 'dam') { for (const f of G.f) if (f !== s.o && !ally(f, s.o) && !f.out && !f.dead && f.st !== 'held' && Math.abs(f.x - s.x) < 40 && f.y > s.y - 24 && f.y < s.y + 60) { const k = f.x < s.x ? -1 : 1; f.x = s.x + k * 40; if (f.vx * k < 0) f.vx = 0; } continue; }
     for (const f of G.f) if ((f !== s.o || s.all) && !f.out && !f.dead && f.inv <= 0 && s.life > 0) {
       const seen = s.seen?.get(f); if (seen !== undefined && (!s.rehit || s.t - seen < s.rehit)) continue;
       if (Math.hypot(s.x - f.x, s.y - clamp(s.y, f.y - 62, f.y - 12)) < s.r + 21 && strike(s.o, f, s, (s.still ? 0 : Math.sign(s.vx)) || Math.sign(f.x - s.x) || s.dir, s.x, s.y, true)) {
@@ -259,8 +282,8 @@ function think(f) {
   const I = NOIN(), a = f.ai, L = G.demo ? 3 : cfg.cpu, S = G.stage, d = ROSTER[f.ci];
   if (f.dead || f.out) return I;
   if (a.hold > 0) { a.hold--; return a.keep; }
-  const foes = G.f.filter(e => e !== f && !e.out && !e.dead); if (!foes.length) return I;
-  for (const s of G.shots) if (s.kind === 'decoy' && s.o !== f && L < 4) foes.push({ x: s.x, y: s.y + s.r, st: 'free', pct: 0, inv: 0 }); // fall for decoys
+  const foes = G.f.filter(e => e !== f && !ally(e, f) && !e.out && !e.dead); if (!foes.length) return I;
+  for (const s of G.shots) if (s.kind === 'decoy' && s.o !== f && !ally(s.o, f) && L < 4) foes.push({ x: s.x, y: s.y + s.r, st: 'free', pct: 0, inv: 0 }); // fall for decoys
   const e = foes.reduce((m, q) => Math.hypot(q.x - f.x, q.y - f.y) < Math.hypot(m.x - f.x, m.y - f.y) ? q : m);
   const dx = e.x - f.x, dy = e.y - f.y, ad = Math.abs(dx), over = x => S.solids.find(s => x > s.x && x < s.x + s.w);
   if (f.st === 'ledge') { if (f.t > 26 - L * 5) { const r = Math.random(); if (r < .4) I.x = f.dir; else if (r < .75) I.jump = 1; else I.atk = 1; } return I; }
@@ -276,7 +299,7 @@ function think(f) {
     return I;
   }
   if (f.st === 'shield') { I.shd = (a.sh = (a.sh || 0) - 1) > 0 ? 1 : 0; return I; }
-  const danger = G.shots.some(s => s.o !== f && Math.abs(s.x - f.x) < 120 && (f.x - s.x) * s.vx > 0 && Math.abs(s.y - f.y + 40) < 60) || (e.st === 'attack' && e.t < e.mv.a && ad < 105 && Math.abs(dy) < 80);
+  const danger = G.shots.some(s => s.o !== f && !spared(s.o, f) && Math.abs(s.x - f.x) < 120 && (f.x - s.x) * s.vx > 0 && Math.abs(s.y - f.y + 40) < 60) || (e.st === 'attack' && e.t < e.mv.a && ad < 105 && Math.abs(dy) < 80);
   const sd = d.sp.d; if (danger && (sd.counter || sd.thorns) && f.st === 'free' && !f.cd.d && !f.pr.spc && Math.random() < .02 + L * .025) { I.spc = 1; I.y = 1; return I; }
   if (danger && Math.random() < .025 + L * .055) { if (f.ground) { I.shd = 1; a.sh = 18; } else I.shd = 1; return I; }
   // go for an item if one is close and nobody is in the way
@@ -348,6 +371,8 @@ function step() {
   for (const p of G.parts) { p.t++; p.x += p.vx; p.y += p.vy; p.vx *= .93; p.vy *= .93; } G.parts = G.parts.filter(p => p.t < p.life);
   G.shake *= .86;
   if (G.count > 0) { G.count--; if (G.count === 180 || G.count === 130 || G.count === 80) Snd.beep(0); if (G.count === 30) { G.live = true; Snd.beep(1); } }
+  if (G.banner > 0) G.banner--;
+  if (G.timed && G.live && !G.over && !G.sudden) { G.time--; if (G.time <= 600 && G.time > 0 && G.time % 60 === 0) Snd.beep(0); if (G.time <= 0) timeUp(); }
   if (G.over) { G.over++; if (G.over % 3) return; }
   for (const p of G.stage.plats) { const x = p.x, y = p.y; if (p.mx) p.x = p.hx + Math.sin(G.T * p.sp) * p.mx; if (p.my) p.y = p.hy + Math.sin(G.T * p.sp) * p.my; p.dx = p.x - x; p.dy = p.y - y; }
   readHumans();
@@ -395,12 +420,12 @@ function drawWorld() {
   for (const f of G.f) {
     if (f.out || f.dead) continue;
     for (const [k, col] of [['swift', '#7cc65a'], ['spirit', '#c9a6ff'], ['big', '#ffc65c']]) if (f[k] > 0 && (f[k] > 90 || f[k] % 12 < 6)) { cx.globalAlpha = .28; cx.fillStyle = col; cx.beginPath(); cx.ellipse(f.x, f.y - 38 * sizeOf(f), 50 * sizeOf(f) + Math.sin(f.anim * .2) * 4, 60 * sizeOf(f), 0, 0, 7); cx.fill(); cx.globalAlpha = 1; }
-    if (f.inv > 90) { cx.fillStyle = PCOL[f.slot]; cx.globalAlpha = .25; cx.beginPath(); cx.ellipse(f.x, f.y - 36, 48, 58, 0, 0, 7); cx.fill(); cx.globalAlpha = 1; }
+    if (f.inv > 90) { cx.fillStyle = colOf(f); cx.globalAlpha = .25; cx.beginPath(); cx.ellipse(f.x, f.y - 36, 48, 58, 0, 0, 7); cx.fill(); cx.globalAlpha = 1; }
     cx.save(); cx.translate(f.x + (f.freeze && f.st === 'hurt' && !calm ? rnd(-4, 4) : 0), f.y);
     if (f.inv > 0 && f.anim % 6 < 3) cx.globalAlpha = .5; if (f.spent) cx.filter = 'brightness(.6)';
     drawFighter(cx, f); cx.restore();
     if (f.st === 'attack' && f.mv.r && f.t >= f.mv.a && f.t <= f.mv.b + 2) swoosh(f);
-    if (f.st === 'shield') { cx.globalAlpha = .45; cx.fillStyle = PCOL[f.slot]; cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.beginPath(); cx.arc(f.x, f.y - 36, 22 + f.sh * .3, 0, 7); cx.fill(); cx.globalAlpha = 1; cx.stroke(); }
+    if (f.st === 'shield') { cx.globalAlpha = .45; cx.fillStyle = colOf(f); cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.beginPath(); cx.arc(f.x, f.y - 36, 22 + f.sh * .3, 0, 7); cx.fill(); cx.globalAlpha = 1; cx.stroke(); }
     if (f.st === 'stun') for (let i = 0; i < 3; i++) { const a = f.anim * .1 + i * 2.1; cx.fillStyle = '#ffc65c'; cx.beginPath(); cx.arc(f.x + Math.cos(a) * 30, f.y - 96 + Math.sin(a) * 8, 6, 0, 7); cx.fill(); }
     if (!G.demo) tag(f);
   }
@@ -413,8 +438,8 @@ function swoosh(f) {
   for (const q of m.both ? [1, -1] : [1]) { const a = m.r > 45 ? k * 6 : Math.atan2(m.oy + 36, m.ox * f.dir * q); cx.lineWidth = 11 * (1 - k * .6); cx.beginPath(); cx.arc(f.x + m.ox * s * f.dir * q * .55, f.y + (m.oy * .6 - 14) * s, m.r * s * 1.05, a - 1, a + 1); cx.stroke(); } cx.restore();
 }
 function tag(f) {
-  const y = f.y - 104 * sizeOf(f); cx.font = '800 17px Figtree,sans-serif'; cx.textAlign = 'center'; cx.lineWidth = 5; cx.strokeStyle = INK; cx.fillStyle = PCOL[f.slot];
-  const t = f.kind === 'cpu' ? 'CPU' : 'P' + (f.slot + 1); cx.lineJoin = 'round'; cx.strokeText(t, f.x, y); cx.fillText(t, f.x, y);
+  const y = f.y - 104 * sizeOf(f); cx.font = '800 17px Figtree,sans-serif'; cx.textAlign = 'center'; cx.lineWidth = 5; cx.strokeStyle = INK; cx.fillStyle = colOf(f);
+  const t = f.kind === 'cpu' ? 'CPU' + (G.teams ? ' ' + (f.slot + 1) : '') : 'P' + (f.slot + 1); cx.lineJoin = 'round'; cx.strokeText(t, f.x, y); cx.fillText(t, f.x, y);
   // Pointer when a fighter is off screen.
   const c = G.cam, sx = (f.x - c.x) * c.z + W / 2, sy = (f.y - 36 - c.y) * c.z + H / 2;
   if (sx < 0 || sx > W || sy < 0 || sy > H) { cx.beginPath(); cx.arc(c.x + (clamp(sx, 26, W - 26) - W / 2) / c.z, c.y + (clamp(sy, 26, H - 26) - H / 2) / c.z, 16 / c.z, 0, 7); cx.fill(); cx.stroke(); }
@@ -433,19 +458,25 @@ function hud() {
   const n = G.f.length, w = Math.min(210, (W - 16) / n), x0 = W / 2 - w * n / 2, small = w < 150;
   G.f.forEach((f, i) => {
     const x = x0 + i * w, y = H - 68; cx.globalAlpha = f.out ? .35 : 1;
-    cx.fillStyle = '#1c1533cc'; cx.beginPath(); cx.roundRect(x + 4, y, w - 8, 58, 12); cx.fill(); cx.fillStyle = PCOL[f.slot]; cx.beginPath(); cx.roundRect(x + 4, y, small ? 7 : 56, 58, 12); cx.fill();
+    cx.fillStyle = '#1c1533cc'; cx.beginPath(); cx.roundRect(x + 4, y, w - 8, 58, 12); cx.fill(); cx.fillStyle = colOf(f); cx.beginPath(); cx.roundRect(x + 4, y, small ? 7 : 56, 58, 12); cx.fill();
     if (!small) { cx.save(); cx.beginPath(); cx.roundRect(x + 4, y, 56, 58, 12); cx.clip(); cx.translate(x + 30, y + 64); cx.scale(.72, .72); drawFighter(cx, { ...f, item: null, big: 0, st: 'free', vx: 0, ground: true, dir: 1, anim: 30, mv: null }); cx.restore(); }
     const tx = x + (small ? 18 : 68), p = Math.round(f.pct), heat = clamp(p / 130, 0, 1), j = f.show && !calm ? rnd(-3, 3) : 0;
     word(p + '%', tx + j, y + 31 + j, small ? 22 : 29, `rgb(255,${Math.round(243 - heat * 160)},${Math.round(220 - heat * 160)})`, 'left');
-    cx.fillStyle = PCOL[f.slot]; for (let k = 0; k < f.lives; k++) { cx.beginPath(); cx.arc(tx + 6 + k * 14, y + 46, 5, 0, 7); cx.fill(); }
+    cx.fillStyle = colOf(f); if (G.timed && !G.sudden) { cx.font = '800 14px Figtree,sans-serif'; cx.textAlign = 'left'; const n = score(f); cx.fillText(`${n > 0 ? '+' : ''}${n} ${small ? '' : Math.abs(n) === 1 ? 'point' : 'points'}`, tx, y + 49); } else for (let k = 0; k < f.lives; k++) { cx.beginPath(); cx.arc(tx + 6 + k * 14, y + 46, 5, 0, 7); cx.fill(); }
     if (f.item && !small) { const d = ITEMS[f.item.kind]; cx.save(); cx.translate(x + w - 34, y + 24); cx.scale(.62, .62); if (d.len) { cx.rotate(-.6); cx.translate(-d.len / 2, 0); } drawItem(cx, f.item.kind); cx.restore(); if (d.uses > 1) { cx.font = '800 14px Figtree,sans-serif'; cx.textAlign = 'right'; cx.fillStyle = '#fff3dc'; cx.fillText('x' + Math.max(0, f.item.uses), x + w - 12, y + 49); } }
     const sp = ROSTER[f.ci].sp, big = Object.keys(sp).reduce((m, k) => (sp[k].cd || 0) > (sp[m].cd || 0) ? k : m, 'n'), tot = sp[big].cd;
     if (tot > 200) { const q = 1 - (f.cd[big] || 0) / tot; cx.fillStyle = '#ffffff33'; cx.fillRect(tx, y + 53, w - (small ? 30 : 82), 3); cx.fillStyle = q >= 1 ? '#ffc65c' : '#fff'; cx.fillRect(tx, y + 53, (w - (small ? 30 : 82)) * q, 3); }
     cx.globalAlpha = 1;
   });
+  if (G.timed) { // clock, with team totals either side
+    const t = Math.max(0, Math.ceil(G.time / 60)), hot = t <= 10 && !G.sudden, z = Math.min(44, W * .09) * (hot && !calm ? 1.1 + .15 * ((G.time % 60) / 60) : 1);
+    word(G.sudden ? 'Sudden death' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, W / 2, 48, G.sudden ? z * .7 : z, hot || G.sudden ? '#ff5a4f' : '#fff3dc');
+    if (G.teams && !G.sudden) for (const k of [0, 1]) word(String(sideScore(k)), W / 2 + (k ? 1 : -1) * Math.min(105, W * .19), 48, Math.min(40, W * .08), TEAMS[k].col);
+  }
+  if (G.banner > 0) word('Sudden death', W / 2, H * .4, Math.min(W * .11, 100), '#ff5a4f');
   const S = Math.min(W * .16, 130);
   if (G.count > 30) word(G.count > 180 ? 'Ready' : String(Math.ceil((G.count - 30) / 50)), W / 2, H * .4, S, '#ffc65c'); else if (G.count > 0) word('Rumble!', W / 2, H * .4, S, '#ff5a4f');
-  if (G.over) word('Timber!', W / 2, H * .4, S * Math.min(1, G.over / 14), '#ffc65c');
+  if (G.over) word(G.word, W / 2, H * .4, S * Math.min(1, G.over / 14), '#ffc65c');
 }
 
 /* ---------- opening cinematic ---------- */
@@ -487,16 +518,19 @@ function show(m) {
 }
 function endIntro() { demoMatch(); show('title'); }
 function startMatch() {
+  if (cfg.teams && new Set(cfg.slots.filter(s => s.t !== 'off').map(s => s.team)).size < 2) { $('warn').textContent = 'Each team needs at least one fighter.'; return; }
   if (cfg.slots.filter(s => s.t !== 'off').length < 2) { $('warn').textContent = 'Turn on at least two fighters.'; return; }
   $('warn').textContent = ''; save(); setup(cfg.slots, cfg.stage, false); show('fight');
 }
 function results() {
-  const w = G.win; $('rname').textContent = `${ROSTER[w.ci].name} the ${ROSTER[w.ci].kind} ${w.kind === 'cpu' ? '(CPU)' : `(P${w.slot + 1})`} wins`;
-  $('rbody').innerHTML = [...G.f].sort((a, b) => (a === w ? 0 : a.place) - (b === w ? 0 : b.place)).map(f => `<tr><td>${ROSTER[f.ci].name} ${f.kind === 'cpu' ? 'CPU' : 'P' + (f.slot + 1)}</td><td>${f.ko}</td><td>${f.falls}</td><td>${Math.round(f.dealt)}%</td></tr>`).join('');
+  const w = G.win; $('rname').textContent = G.teams ? `${TEAMS[w.team].name} team wins` : `${ROSTER[w.ci].name} the ${ROSTER[w.ci].kind} ${w.kind === 'cpu' ? '(CPU)' : `(P${w.slot + 1})`} wins`;
+  const won = f => sideOf(f) === sideOf(w), rank = f => (won(f) ? 0 : 100) + (G.timed ? -score(f) : f.out ? f.place : 0);
+  $('rscore').hidden = !G.timed; $('rnote').textContent = G.sudden ? 'Decided in sudden death.' : G.timed && G.teams ? `Final score: Red ${sideScore(0)}, Blue ${sideScore(1)}` : '';
+  $('rbody').innerHTML = [...G.f].sort((a, b) => rank(a) - rank(b)).map(f => `<tr><td><span class="dot" style="background:${colOf(f)}"></span>${ROSTER[f.ci].name} ${f.kind === 'cpu' ? 'CPU' : 'P' + (f.slot + 1)}</td>${G.timed ? `<td>${score(f)}</td>` : ''}<td>${f.ko}</td><td>${f.falls}</td><td>${Math.round(f.dealt)}%</td></tr>`).join('');
   show('results');
 }
 $('items').innerHTML = ITEM_KEYS.map(k => `<div><canvas width="112" height="96"></canvas><p><b>${ITEMS[k].name}</b><br>${ITEMS[k].say}</p></div>`).join('');
-$('slots').innerHTML = cfg.slots.map((_, i) => `<div class="slot" style="background:${PCOL[i]}"><canvas width="400" height="260"></canvas><div class="pick"><button data-s="${i}" data-d="-1" aria-label="Previous fighter, slot ${i + 1}">&#9664;</button><span><b></b><i></i></span><button data-s="${i}" data-d="1" aria-label="Next fighter, slot ${i + 1}">&#9654;</button></div><button data-type="${i}"></button></div>`).join('');
+$('slots').innerHTML = cfg.slots.map((_, i) => `<div class="slot" style="background:${PCOL[i]}"><canvas width="400" height="260"></canvas><div class="pick"><button data-s="${i}" data-d="-1" aria-label="Previous fighter, slot ${i + 1}">&#9664;</button><span><b></b><i></i></span><button data-s="${i}" data-d="1" aria-label="Next fighter, slot ${i + 1}">&#9654;</button></div><button data-type="${i}"></button><button data-team="${i}"></button></div>`).join('');
 let active = 0;
 $('roster').innerHTML = ROSTER.map((d, i) => `<button data-pick="${i}" style="background:${d.bg}" aria-label="${d.name} the ${d.kind}"><canvas width="160" height="150"></canvas>${d.kind}</button>`).join('');
 function drawSelect() {
@@ -504,20 +538,22 @@ function drawSelect() {
   $('info').innerHTML = `<h3>${A.name} the ${A.kind}</h3><p>${A.blurb}</p><dl>${[['n', 'Special'], ['s', 'Side + special'], ['u', 'Up + special'], ['d', 'Down + special']].map(([k, t]) => `<div><dt>${A.sp[k].name}</dt><dd><em>${t}</em> ${A.sp[k].say}</dd></div>`).join('')}</dl>`;
   document.querySelectorAll('[data-pick]').forEach((b, i) => b.setAttribute('aria-pressed', i === cfg.slots[active].c));
   document.querySelectorAll('.slot').forEach((el, i) => {
-    const s = cfg.slots[i], d = ROSTER[s.c]; el.classList.toggle('off', s.t === 'off'); el.querySelector('b').textContent = d.name; el.querySelector('i').textContent = d.kind; el.classList.toggle('act', i === active);
+    const s = cfg.slots[i], d = ROSTER[s.c]; el.classList.toggle('off', s.t === 'off'); el.querySelector('b').textContent = d.name; el.querySelector('i').textContent = d.kind; el.classList.toggle('act', i === active); el.style.background = cfg.teams ? TEAMS[s.team].col : PCOL[i]; const tb = el.querySelector('[data-team]'); tb.hidden = !cfg.teams; tb.textContent = TEAMS[s.team].name + ' team'; tb.setAttribute('aria-label', `Slot ${i + 1}: ${TEAMS[s.team].name} team. Switch team`);
     el.querySelector('[data-type]').textContent = { human: 'Player ' + (cfg.slots.slice(0, i + 1).filter(q => q.t === 'human').length), cpu: 'CPU', off: 'Off' }[s.t];
   });
   const chips = (id, list, key) => $(id).innerHTML = list.map(([v, t]) => `<button data-k="${key}" data-v="${v}" aria-pressed="${cfg[key] === v}">${t}</button>`).join('');
-  chips('oStage', STAGES.map((s, i) => [i, s.name]), 'stage'); chips('oLives', [1, 2, 3, 5].map(n => [n, n]), 'lives'); chips('oItems', ['Off', 'Low', 'Normal', 'High'].map((t, i) => [i, t]), 'items'); chips('oCpu', [[1, 'Easy'], [2, 'Normal'], [3, 'Hard'], [4, 'Brutal']], 'cpu');
+  chips('oStage', STAGES.map((s, i) => [i, s.name]), 'stage'); chips('oMode', [['lives', 'Lives'], ['time', 'Timed']], 'mode'); chips('oTeams', [[0, 'Off'], [1, 'On']], 'teams'); chips('oFf', [[0, 'Off'], [1, 'On']], 'ff');
+  const timed = cfg.mode === 'time'; $('lLives').textContent = timed ? 'Minutes' : 'Lives'; $('fFf').hidden = !cfg.teams;
+  if (timed) chips('oLives', [1, 2, 3, 5].map(n => [n, n]), 'mins'); else chips('oLives', [1, 2, 3, 5].map(n => [n, n]), 'lives'); chips('oItems', ['Off', 'Low', 'Normal', 'High'].map((t, i) => [i, t]), 'items'); chips('oCpu', [[1, 'Easy'], [2, 'Normal'], [3, 'Hard'], [4, 'Brutal']], 'cpu');
 }
 function drawPortraits() {
-  document.querySelectorAll('#roster canvas').forEach((k, i) => { const c = k.getContext('2d'); c.clearRect(0, 0, 160, 150); c.save(); c.translate(80, 142); c.scale(1.12, 1.12); drawFighter(c, { ...actors[i], slot: active, st: 'free', ground: {}, vx: 0, dir: 1, anim: performance.now() * .06 + i * 23 }); c.restore(); });
-  document.querySelectorAll('.slot canvas').forEach((k, i) => { const c = k.getContext('2d'), s = cfg.slots[i], a = actors[s.c]; c.clearRect(0, 0, 400, 260); c.fillStyle = '#ffffff55'; c.beginPath(); c.ellipse(200, 238, 95, 13, 0, 0, 7); c.fill(); c.save(); c.translate(200, 238); c.scale(1.95, 1.95); drawFighter(c, { ...a, slot: i, st: 'free', ground: {}, vx: 0, dir: i > 1 ? -1 : 1, anim: performance.now() * .06 + i * 40 }); c.restore(); });
+  document.querySelectorAll('#roster canvas').forEach((k, i) => { const c = k.getContext('2d'); c.clearRect(0, 0, 160, 150); c.save(); c.translate(80, 142); c.scale(1.12, 1.12); drawFighter(c, { ...actors[i], slot: active, team: cfg.teams ? cfg.slots[active].team : null, st: 'free', ground: {}, vx: 0, dir: 1, anim: performance.now() * .06 + i * 23 }); c.restore(); });
+  document.querySelectorAll('.slot canvas').forEach((k, i) => { const c = k.getContext('2d'), s = cfg.slots[i], a = actors[s.c]; c.clearRect(0, 0, 400, 260); c.fillStyle = '#ffffff55'; c.beginPath(); c.ellipse(200, 238, 95, 13, 0, 0, 7); c.fill(); c.save(); c.translate(200, 238); c.scale(1.95, 1.95); drawFighter(c, { ...a, slot: i, team: cfg.teams ? s.team : null, st: 'free', ground: {}, vx: 0, dir: i > 1 ? -1 : 1, anim: performance.now() * .06 + i * 40 }); c.restore(); });
 }
 $('select').addEventListener('click', e => {
   const cd = e.target.closest('.slot canvas'); if (cd) { active = [...document.querySelectorAll('.slot canvas')].indexOf(cd); drawSelect(); return; }
   const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
-  if (D.d) { const s = cfg.slots[D.s]; s.c = (s.c + +D.d + ROSTER.length) % ROSTER.length; active = +D.s; } else if (D.pick) { const s = cfg.slots[active]; s.c = +D.pick; if (s.t === 'off') s.t = 'cpu'; } else if (D.type) { const s = cfg.slots[D.type], o = ['human', 'cpu', 'off']; s.t = o[(o.indexOf(s.t) + 1) % 3]; active = +D.type; } else if (D.k) { cfg[D.k] = +D.v; } else return;
+  if (D.d) { const s = cfg.slots[D.s]; s.c = (s.c + +D.d + ROSTER.length) % ROSTER.length; active = +D.s; } else if (D.pick) { const s = cfg.slots[active]; s.c = +D.pick; if (s.t === 'off') s.t = 'cpu'; } else if (D.type) { const s = cfg.slots[D.type], o = ['human', 'cpu', 'off']; s.t = o[(o.indexOf(s.t) + 1) % 3]; active = +D.type; } else if (D.team) { const s = cfg.slots[D.team]; s.team = 1 - s.team; active = +D.team; } else if (D.k) { cfg[D.k] = D.k === 'mode' ? D.v : +D.v; if (D.k === 'teams' && cfg.teams && cfg.slots.filter(s => s.t !== 'off').length < 3) cfg.slots.forEach(s => { if (s.t === 'off') s.t = 'cpu'; }); } else return;
   save(); drawSelect(); if (D.k) document.querySelector(`[data-k="${D.k}"][data-v="${D.v}"]`)?.focus();
 });
 function sound() { Snd.set(cfg.sound); $('snd').textContent = $('snd2').textContent = cfg.sound ? 'Sound on' : 'Sound off'; $('snd').setAttribute('aria-pressed', cfg.sound); }

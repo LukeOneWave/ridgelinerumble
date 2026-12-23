@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ridgeline Rumble</title>
-<meta name="claude:search" content="Ridgeline Rumble is an original browser platform fighter set on mountain stages at dusk. Pick one of eight forest animals, including a bear, wolf, moose and fox, build up damage, and knock rivals off the stage with special moves, weapons and items. Play solo against CPU opponents or with friends on keyboard, gamepad or touch. Also described as a brawler, party fighting game or ring-out game.">
+<meta name="claude:search" content="Ridgeline Rumble is an original browser platform fighter set on mountain stages at dusk. Pick one of eight forest animals, including a bear, wolf, moose and fox, build up damage, and knock rivals off the stage with special moves, weapons and items. Last-standing or timed matches, free-for-all or teams. Play solo against CPU opponents or with friends on keyboard, gamepad or touch. Also described as a brawler, party fighting game or ring-out game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700;800&family=Titan+One&display=swap" rel="stylesheet">
 <style>
@@ -48,6 +48,7 @@ h2{font-size:34px}
 .box button{background:var(--dusk);color:#fff}.box button.go{background:var(--hot);color:#26070a}
 #pause,#results,#help{background:#1c1533aa;padding:16px}
 #help .box{width:min(96%,820px)}#help h3{font:400 24px/1 "Titan One",sans-serif;margin:6px 0 0}#items{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:8px 16px}#items div{display:grid;grid-template-columns:56px 1fr;gap:10px;align-items:center}#items canvas{width:56px;height:48px}#items p{margin:0;font-size:14px;line-height:1.35}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px}[hidden]{display:none!important}#rnote:empty{display:none}
 table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px 6px 0;border-bottom:1px solid #1c153330;vertical-align:top}
 #touch{position:fixed;inset:0;display:none;pointer-events:none}
 #touch.on{display:block}
@@ -82,7 +83,10 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px 
   <div id="info" aria-live="polite"></div>
   <div class="opts">
     <div class="wide"><span>Stage</span><div class="row" id="oStage"></div></div>
-    <div><span>Lives</span><div class="row" id="oLives"></div></div>
+    <div><span>Match</span><div class="row" id="oMode"></div></div>
+    <div><span id="lLives">Lives</span><div class="row" id="oLives"></div></div>
+    <div><span>Teams</span><div class="row" id="oTeams"></div></div>
+    <div id="fFf"><span>Friendly fire</span><div class="row" id="oFf"></div></div>
     <div><span>Items</span><div class="row" id="oItems"></div></div>
     <div><span>CPU skill</span><div class="row" id="oCpu"></div></div>
   </div>
@@ -102,6 +106,8 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px 
   <div>Hold a direction with attack or special for a different move. Hold a directional attack on the ground to charge it. Up + special gets you back to the stage. Shield + left or right rolls, and shield in the air dodges. The higher your damage, the farther you fly.</div>
   <div>Every animal has its own attacks and four specials, listed on the fighter screen. The thin bar under your damage shows when your strongest special is ready again.</div>
   <div>Playing alone, you can use either set of keys. Esc pauses.</div>
+  <h3>Match types</h3>
+  <div>Lives: last side standing wins. Timed: each knockout scores 1 and each fall costs 1, and a tie goes to sudden death. In team battles, Red fights Blue and teammates can't hurt each other unless friendly fire is on.</div>
   <h3>Items</h3>
   <div>Press attack to pick up a weapon or throwable, then attack to use it. Shield + attack throws whatever you are holding. Power-ups work on touch. Set how often items drop on the fighter screen.</div>
   <div id="items"></div>
@@ -115,7 +121,8 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px 
 
 <section class="screen" id="results"><div class="box">
   <h2 id="rname"></h2>
-  <table><thead><tr><th>Fighter</th><th>KOs</th><th>Falls</th><th>Damage dealt</th></tr></thead><tbody id="rbody"></tbody></table>
+  <div id="rnote"></div>
+  <table><thead><tr><th>Fighter</th><th id="rscore">Score</th><th>KOs</th><th>Falls</th><th>Damage dealt</th></tr></thead><tbody id="rbody"></tbody></table>
   <div class="row"><button class="go" id="again">Rematch</button><button id="change">Change fighters</button></div>
 </div></section>
 
